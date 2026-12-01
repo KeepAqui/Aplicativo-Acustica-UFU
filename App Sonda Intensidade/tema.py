@@ -23,6 +23,7 @@ QWidget { background: @BG@; color: @TEXT@; }
 QMainWindow, QStackedWidget, QScrollArea, QScrollArea > QWidget > QWidget { background: @BG@; }
 QToolTip { background: @CARD2@; color: @TEXT@; border: 1px solid @BORDER@; padding: 4px 6px; }
 
+#transp { background: transparent; }
 #sidebar { background: @PANEL@; border-right: 1px solid @BORDER@; }
 #sidebar QLabel { background: transparent; }
 #logo { font-size: 17px; font-weight: 700; letter-spacing: 0.3px; }

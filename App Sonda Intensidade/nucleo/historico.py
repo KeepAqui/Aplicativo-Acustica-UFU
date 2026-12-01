@@ -9,6 +9,7 @@ Se os dados não foram copiados, meta['pasta_dados'] aponta para a pasta origina
 import json
 import re
 import shutil
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -97,12 +98,33 @@ def renomear(pasta, novo_nome):
 
 def excluir(pasta):
     pasta = Path(pasta).resolve()
-    if pasta.parent == PASTA_HIST.resolve():      # nunca apaga fora de aquisicoes/
-        shutil.rmtree(pasta)
+    if pasta.parent != PASTA_HIST.resolve():      # nunca apaga fora de aquisicoes/
+        return
+    for tentativa in range(5):
+        try:
+            shutil.rmtree(pasta)
+            return
+        except OSError:
+            if tentativa == 4:
+                raise
+            time.sleep(0.4)
+
+
+def entrada_da_base(origem):
+    """Entrada já registrada (sem cópia) que referencia esta pasta, ou None."""
+    alvo = str(Path(origem).resolve())
+    for it in listar():
+        if it.get("pasta_dados") and str(Path(it["pasta_dados"]).resolve()) == alvo:
+            return it["pasta"]
+    return None
 
 
 def importar_pasta(origem, nome, mapa, copiar=False):
     """Registra uma base externa no histórico. Com `copiar`, copia os .txt com os nomes padrão."""
+    if not copiar:
+        existente = entrada_da_base(origem)
+        if existente:
+            return existente
     pasta = criar_sessao(nome, origem="importada")
     if copiar:
         for cond, arqs in mapa.items():

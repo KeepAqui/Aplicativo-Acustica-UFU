@@ -125,8 +125,12 @@ class AbaHistorico(QWidget):
         if QMessageBox.question(self, "Excluir", f"Excluir {len(sel)} entrada(s) do histórico?\n"
                                 "Os arquivos copiados para elas serão apagados.") != QMessageBox.StandardButton.Yes:
             return
-        for it in sel:
-            historico.excluir(it["pasta"])
+        try:
+            for it in sel:
+                historico.excluir(it["pasta"])
+        except OSError as e:
+            QMessageBox.warning(self, "Excluir", "Não foi possível excluir (arquivo em uso ou bloqueado pelo "
+                                                 f"OneDrive?):\n{e}")
         self.ctx.historico_mudou.emit()
 
     def abrir_pasta(self):

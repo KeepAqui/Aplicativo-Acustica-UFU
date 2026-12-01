@@ -85,6 +85,7 @@ def card(titulo_txt=None, sub=None):
 
 def linha(rotulo, widget, dica=None):
     w = QWidget()
+    w.setObjectName("transp")
     lay = QHBoxLayout(w)
     lay.setContentsMargins(0, 0, 0, 0)
     lb = QLabel(rotulo)

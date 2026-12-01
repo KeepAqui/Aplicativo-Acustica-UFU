@@ -59,9 +59,11 @@ class AbaResultados(QWidget):
         lp.addWidget(linha("Sensibilidade c2", self.sp_s2))
         lp.addWidget(linha("NFFT", self.sp_nfft))
         self.pilha = QStackedWidget()
+        self.pilha.setObjectName("transp")
         lp.addWidget(self.pilha)
         # --- B
         wb = QWidget()
+        wb.setObjectName("transp")
         lb = QVBoxLayout(wb)
         lb.setContentsMargins(0, 0, 0, 0)
         self.sp_d = dspin(c["d"], 0.001, 0.2, 4, 0.001, " m")
@@ -81,6 +83,7 @@ class AbaResultados(QWidget):
         self.pilha.addWidget(wb)
         # --- A
         wa = QWidget()
+        wa.setObjectName("transp")
         la = QVBoxLayout(wa)
         la.setContentsMargins(0, 0, 0, 0)
         self.sp_l = dspin(c["l"], 0.001, 1, 3, 0.005, " m")
@@ -93,6 +96,7 @@ class AbaResultados(QWidget):
         self.pilha.addWidget(wa)
         # --- C / D
         wc = QWidget()
+        wc.setObjectName("transp")
         lc = QVBoxLayout(wc)
         lc.setContentsMargins(0, 0, 0, 0)
         self.lb_cd = QLabel("")
