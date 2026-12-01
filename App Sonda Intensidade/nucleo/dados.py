@@ -12,7 +12,7 @@ def classificar_arquivo(nome):
     'troc'/'swap'/'inv' = microfones trocados) ou 'ref' (nome com 'pressao'/'ref').
     """
     n = Path(nome).stem.lower()
-    if "reverb" in n or re.search(r"rev(?![a-z]*e?\b)|reverber", n):
+    if "reverb" in n or re.search(r"(?<![a-z])rev(?![a-z])", n):
         cond = "CR"
     elif "livre" in n or "free" in n:
         cond = "CL"
