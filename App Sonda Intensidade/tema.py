@@ -59,7 +59,7 @@ QPushButton#flat { background: transparent; border: none; color: @MUTED@; }
 QPushButton#flat:hover { color: @TEXT@; }
 
 QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QPlainTextEdit {
-    background: @PANEL@; border: 1px solid @BORDER@; border-radius: 8px; padding: 5px 8px;
+    background: @PANEL@; border: 1px solid @BORDER@; border-radius: 8px; padding: 5px 8px; min-height: 20px;
     selection-background-color: @ACC@; selection-color: @ON_ACC@; }
 QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus { border-color: @ACC@; }
 QComboBox QAbstractItemView { background: @CARD@; border: 1px solid @BORDER@; selection-background-color: @ACC@;
