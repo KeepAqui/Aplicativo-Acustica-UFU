@@ -110,19 +110,37 @@ def excluir(pasta):
             time.sleep(0.4)
 
 
-def entrada_da_base(origem):
-    """Entrada já registrada (sem cópia) que referencia esta pasta, ou None."""
+def _mapa_json(mapa):
+    return {c: {k: str(Path(v).resolve()) for k, v in arqs.items() if v} for c, arqs in mapa.items() if arqs}
+
+
+def mapa_da_meta(meta):
+    """Mapa {cond: {chave: Path}} salvo na meta (ou None se a entrada não guardou o mapeamento)."""
+    m = (meta or {}).get("arquivos")
+    return {c: {k: Path(v) for k, v in arqs.items()} for c, arqs in m.items()} if m else None
+
+
+def entrada_da_base(origem, mapa=None, d=None):
+    """Entrada já registrada (sem cópia) com a mesma pasta, os mesmos arquivos e o mesmo d, ou None.
+
+    Arquivos ou espaçamento diferentes geram uma entrada nova (não sobrescrevem a anterior).
+    """
     alvo = str(Path(origem).resolve())
+    mj = _mapa_json(mapa) if mapa is not None else None
     for it in listar():
         if it.get("pasta_dados") and str(Path(it["pasta_dados"]).resolve()) == alvo:
+            if mj is not None and it.get("arquivos") != mj:
+                continue
+            if d is not None and it.get("d") is not None and abs(it["d"] - d) > 1e-9:
+                continue
             return it["pasta"]
     return None
 
 
-def importar_pasta(origem, nome, mapa, copiar=False):
+def importar_pasta(origem, nome, mapa, copiar=False, d=None):
     """Registra uma base externa no histórico. Com `copiar`, copia os .txt com os nomes padrão."""
     if not copiar:
-        existente = entrada_da_base(origem)
+        existente = entrada_da_base(origem, mapa, d)
         if existente:
             return existente
     pasta = criar_sessao(nome, origem="importada")
@@ -131,5 +149,7 @@ def importar_pasta(origem, nome, mapa, copiar=False):
             for chave, caminho in arqs.items():
                 shutil.copy2(caminho, pasta / analise9.nome_arquivo(cond, chave))
     else:
-        atualizar_meta(pasta, pasta_dados=str(Path(origem).resolve()))
+        atualizar_meta(pasta, pasta_dados=str(Path(origem).resolve()), arquivos=_mapa_json(mapa))
+    if d is not None:
+        atualizar_meta(pasta, d=d)
     return pasta

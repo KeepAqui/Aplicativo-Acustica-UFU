@@ -8,13 +8,13 @@ from .analise9 import CHAVES, CONDICOES, nome_arquivo
 def classificar_arquivo(nome):
     """(condição, chave) a partir do nome livre do arquivo, ou None se não reconhecido.
 
-    Condição: 'livre'/'free' → CL; 'reverb'/'rev' → CR. Chave: c1/c2/c1s/c2s (sufixo s ou
+    Condição: 'livre'/'free'/'aberto'/'open' → CL; 'reverb'/'rev' → CR. Chave: c1/c2/c1s/c2s (sufixo s ou
     'troc'/'swap'/'inv' = microfones trocados) ou 'ref' (nome com 'pressao'/'ref').
     """
     n = Path(nome).stem.lower()
     if "reverb" in n or re.search(r"(?<![a-z])rev(?![a-z])", n):
         cond = "CR"
-    elif "livre" in n or "free" in n:
+    elif "livre" in n or "free" in n or "aberto" in n or re.search(r"(?<![a-z])open(?![a-z])", n):
         cond = "CL"
     else:
         return None
@@ -56,3 +56,17 @@ def completo(mapa, cond):
 
 def tem_algo(mapa):
     return any(mapa.get(c) for c in CONDICOES)
+
+
+def detectar_espacador(pasta, mapa=None):
+    """Espaçamento d (m) lido de «NNmm» no nome da pasta ou dos arquivos (ex.: 6mm → 0,006); None se não achar."""
+    nomes = [Path(pasta).name] if pasta else []
+    for arqs in (mapa or {}).values():
+        nomes += [Path(p).name for p in arqs.values() if p]
+    if pasta and Path(pasta).is_dir():
+        nomes += [p.name for p in sorted(Path(pasta).glob("*.txt"))]
+    for n in nomes:
+        m = re.search(r"(?<![0-9.,])(\d+(?:[.,]\d+)?)\s*mm(?![a-z])", n.lower())
+        if m:
+            return float(m.group(1).replace(",", ".")) / 1000.0
+    return None

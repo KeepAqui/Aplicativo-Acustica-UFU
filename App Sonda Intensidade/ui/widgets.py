@@ -147,6 +147,90 @@ def valor_card(rotulo, valor="—"):
     return fr, v
 
 
+def habilitar_navegacao(canvas, toolbar):
+    """Pan com botão esquerdo, zoom com a roda (Ctrl = só X, Shift = só Y), duplo clique restaura a vista.
+
+    Só age quando nenhuma ferramenta da barra (zoom/pan) está ativa. Funciona em eixos linear e log.
+    """
+    estado = {"ax": None, "x": 0, "y": 0, "lim": None, "orig": {}}
+
+    def _fwd(ax, eixo):
+        sc = ax.xaxis.get_transform() if eixo == "x" else ax.yaxis.get_transform()
+        return sc.transform, sc.inverted().transform
+
+    def _lim(ax, eixo):
+        return ax.get_xlim() if eixo == "x" else ax.get_ylim()
+
+    def _set(ax, eixo, a, b):
+        (ax.set_xlim if eixo == "x" else ax.set_ylim)(a, b)
+
+    def _guardar(ax):
+        if ax not in estado["orig"]:
+            estado["orig"][ax] = (ax.get_xlim(), ax.get_ylim())
+
+    def _ativo():
+        return not getattr(toolbar, "mode", "")
+
+    def rolar(ev):
+        ax = ev.inaxes
+        if ax is None or not _ativo() or ev.xdata is None:
+            return
+        _guardar(ax)
+        k = 0.8 if ev.button == "up" else 1.25
+        mods = str(getattr(ev, "key", "") or "")
+        for eixo, c in (("x", ev.xdata), ("y", ev.ydata)):
+            if (eixo == "y" and "control" in mods) or (eixo == "x" and "shift" in mods):
+                continue
+            f, inv = _fwd(ax, eixo)
+            a, b = _lim(ax, eixo)
+            ta, tb, tc = f(np.array([a, b, c]))
+            na, nb = inv(np.array([tc + (ta - tc) * k, tc + (tb - tc) * k]))
+            if np.isfinite(na) and np.isfinite(nb) and na != nb:
+                _set(ax, eixo, na, nb)
+        canvas.draw_idle()
+
+    def apertar(ev):
+        if ev.inaxes is None or not _ativo():
+            return
+        if ev.button == 1 and ev.dblclick:
+            if ev.inaxes in estado["orig"]:
+                xl, yl = estado["orig"][ev.inaxes]
+                ev.inaxes.set_xlim(xl)
+                ev.inaxes.set_ylim(yl)
+                canvas.draw_idle()
+            return
+        if ev.button == 1:
+            _guardar(ev.inaxes)
+            estado.update(ax=ev.inaxes, x=ev.x, y=ev.y)
+
+    def mover(ev):
+        ax = estado["ax"]
+        if ax is None or ev.x is None or not _ativo():
+            return
+        for eixo, atual, ini in (("x", ev.x, estado["x"]), ("y", ev.y, estado["y"])):
+            f, inv = _fwd(ax, eixo)
+            a, b = _lim(ax, eixo)
+            # desloca em coordenadas de tela convertidas para o espaço transformado do eixo
+            p0 = ax.transData.inverted().transform((ini, ini))
+            p1 = ax.transData.inverted().transform((atual, atual))
+            d0, d1 = (p0[0], p1[0]) if eixo == "x" else (p0[1], p1[1])
+            ta, tb, t0, t1 = f(np.array([a, b, d0, d1]))
+            dt = t0 - t1
+            na, nb = inv(np.array([ta + dt, tb + dt]))
+            if np.isfinite(na) and np.isfinite(nb):
+                _set(ax, eixo, na, nb)
+        estado.update(x=ev.x, y=ev.y)
+        canvas.draw_idle()
+
+    def soltar(_ev):
+        estado["ax"] = None
+
+    canvas.mpl_connect("scroll_event", rolar)
+    canvas.mpl_connect("button_press_event", apertar)
+    canvas.mpl_connect("motion_notify_event", mover)
+    canvas.mpl_connect("button_release_event", soltar)
+
+
 class PlotTab(QWidget):
     """Figura matplotlib embutida com a barra de ferramentas (zoom, salvar...)."""
 
@@ -157,7 +241,8 @@ class PlotTab(QWidget):
         lay.setSpacing(2)
         self.fig = Figure(layout="constrained")
         self.canvas = FigureCanvasQTAgg(self.fig)
-        lay.addWidget(NavigationToolbar2QT(self.canvas, self))
+        self.barra = NavigationToolbar2QT(self.canvas, self)
+        lay.addWidget(self.barra)
         lay.addWidget(self.canvas, 1)
         n = len(fns)
         ncols = max(1, min(ncols, n))
@@ -170,6 +255,7 @@ class PlotTab(QWidget):
                 ax.text(0.5, 0.5, f"Erro: {e}", ha="center", va="center", transform=ax.transAxes,
                         color=tema.P["BAD"], wrap=True)
         self.canvas.draw_idle()
+        habilitar_navegacao(self.canvas, self.barra)
 
 
 class BarraGravacao(QProgressBar):

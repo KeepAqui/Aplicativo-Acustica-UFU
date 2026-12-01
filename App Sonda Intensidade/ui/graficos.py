@@ -261,8 +261,9 @@ def _comp(ax, ctx, chave, titulo, ylabel, x="fc", dB=None, ylim=None, terco=True
                 y = R[cond][chave]
                 y = dB(y) if dB else y
                 xs = R["fc"] if x == "fc" else R[cond][x]
+                d = R.get("params", {}).get("d")
                 ax.plot(xs, y, estilos[cond], color=cor, marker="o" if x == "fc" else None, ms=3.5,
-                        label=f"{nome} · {cond}")
+                        label=f"{nome}" + (f" · d={d * 1000:g} mm" if d else "") + f" · {cond}")
     if x == "fc":
         ax.set_xscale("log")
         ax.set_xlabel("1/3 Octave Center Frequency [Hz]")

@@ -12,7 +12,7 @@ from PyQt6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QHe
 import tema
 from nucleo import analise9, historico, modos_extras
 from nucleo.analise9 import CONDICOES, FC_NOMINAL
-from nucleo.dados import completo, tem_algo
+from nucleo.dados import completo, detectar_espacador, tem_algo
 from . import graficos
 from .widgets import PlotTab, Tarefa, botao, card, dspin, ispin, linha, titulo, valor_card
 
@@ -144,6 +144,7 @@ class AbaResultados(QWidget):
         for sp in (self.sp_s1, self.sp_s2):
             sp.valueChanged.connect(self._sens_editada)
         ctx.base_mudou.connect(self._atualiza_fonte)
+        ctx.base_mudou.connect(self._d_auto)
         ctx.takes_mudou.connect(self._atualiza_fonte)
         ctx.config_mudou.connect(self._sens_externa)
         self._modo()
@@ -244,6 +245,16 @@ class AbaResultados(QWidget):
         self.lb_status.setText("Erro no processamento.")
         QMessageBox.critical(self, "Erro no processamento", txt)
 
+    def _d_auto(self):
+        """Preenche d a partir do nome da pasta (ex.: «6mm» → 0,006 m); continua editável."""
+        if str(self.ctx.base_pasta) == getattr(self, "_base_d", None):
+            return                          # só mapeamento manual: não mexe no d editado
+        self._base_d = str(self.ctx.base_pasta)
+        d = detectar_espacador(self.ctx.base_pasta, self.ctx.base_mapa)
+        if d:
+            self.sp_d.setValue(d)
+            self.lb_status.setText(f"Espaçamento d = {d * 1000:g} mm detectado no nome da base (editável).")
+
     def _preparar_b(self):
         ctx, c = self.ctx, self.ctx.cfg
         if not ctx.base_pasta or not tem_algo(ctx.base_mapa):
@@ -322,7 +333,7 @@ class AbaResultados(QWidget):
             else:
                 nome = self.ed_nome.text().strip() or ctx.base_nome or base.name
                 mapa = {k: ctx.base_mapa[k] for k in CONDICOES if k in r}
-                pasta = historico.importar_pasta(base, nome, mapa, self.ck_copia.isChecked())
+                pasta = historico.importar_pasta(base, nome, mapa, self.ck_copia.isChecked(), d=r["params"]["d"])
             historico.salvar_resultado(pasta, r)
             self.lb_status.setText(self.lb_status.text() + f" Salvo no histórico: {Path(pasta).name}")
             ctx.historico_mudou.emit()

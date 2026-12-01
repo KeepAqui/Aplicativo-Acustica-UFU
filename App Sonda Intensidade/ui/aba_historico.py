@@ -10,11 +10,11 @@ from PyQt6.QtWidgets import (QAbstractItemView, QApplication, QHBoxLayout, QHead
 
 from nucleo import analise9, historico
 from nucleo.analise9 import CONDICOES
-from nucleo.dados import completo, mapear_pasta
+from nucleo.dados import completo, detectar_espacador, mapear_pasta
 from . import graficos
 from .widgets import PlotTab, botao, card, titulo
 
-COLS = ["Nome", "Data", "Origem", "Ref CL", "Ref CR", "Int. CL", "Int. CR", "Análise"]
+COLS = ["Nome", "Data", "Origem", "d [mm]", "Ref CL", "Ref CR", "Int. CL", "Int. CR", "Análise"]
 
 
 class AbaHistorico(QWidget):
@@ -78,8 +78,11 @@ class AbaHistorico(QWidget):
         f = lambda v: "" if v is None else f"{v:.1f}"
         for i, it in enumerate(self.itens):
             r = it.get("resumo", {})
-            vals = [it.get("nome", ""), it.get("criado", "").replace("T", " "),
+            ausente = bool(it.get("pasta_dados")) and not Path(it["pasta_dados"]).is_dir()
+            nome = ("⚠ " if ausente else "") + it.get("nome", "")
+            vals = [nome, it.get("criado", "").replace("T", " "),
                     {"aquisicao": "Aquisição", "importada": "Base externa"}.get(it.get("origem"), it.get("origem", "")),
+                    "" if it.get("d") is None else f"{it['d'] * 1000:g}",
                     f(r.get("CL", {}).get("ref")), f(r.get("CR", {}).get("ref")),
                     f(r.get("CL", {}).get("intensidade")), f(r.get("CR", {}).get("intensidade")),
                     "✔" if it["tem_resultado"] else "—"]
@@ -87,6 +90,8 @@ class AbaHistorico(QWidget):
                 x = QTableWidgetItem(v)
                 if j >= 3:
                     x.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                if j == 0 and ausente:
+                    x.setToolTip(f"Pasta de dados não encontrada: {it['pasta_dados']}")
                 self.tab.setItem(i, j, x)
 
     def _selecionados(self):
@@ -147,12 +152,13 @@ class AbaHistorico(QWidget):
         res = historico.carregar_resultado(it["pasta"])
         if res is not None:
             return res
-        mapa = mapear_pasta(historico.pasta_dados(it["pasta"]))
+        mapa = historico.mapa_da_meta(it) or mapear_pasta(historico.pasta_dados(it["pasta"]))
         mapa = {k: v for k, v in mapa.items() if completo(mapa, k)}
         if not mapa:
             raise ValueError(f"«{it['nome']}» não tem arquivos de sonda completos para analisar.")
         c = self.ctx.cfg
-        res = analise9.analisar(mapa, c["sens1"], c["sens2"], c["d"], c["nfft"], c["fs"], fmin=c["fmin"],
+        d = it.get("d") or detectar_espacador(historico.pasta_dados(it["pasta"]), mapa) or c["d"]
+        res = analise9.analisar(mapa, c["sens1"], c["sens2"], d, c["nfft"], c["fs"], fmin=c["fmin"],
                                 fmax=c["fmax"])
         historico.salvar_resultado(it["pasta"], res)
         return res
@@ -185,6 +191,11 @@ class AbaHistorico(QWidget):
         QApplication.restoreOverrideCursor()
         self.comp_itens = itens
         self.desenhar()
+        iguais = [(a[0], b[0]) for i, a in enumerate(itens) for b in itens[i + 1:]
+                  if all(a[1].get(c, {}).get("totais") == b[1].get(c, {}).get("totais") for c in CONDICOES)]
+        if iguais:
+            QMessageBox.warning(self, "Comparar", "Estas entradas têm totais idênticos (provavelmente usam os "
+                                "mesmos arquivos):\n" + "\n".join(f"• {a}  =  {b}" for a, b in iguais))
         self.atualizar()
 
     def desenhar(self):
@@ -199,23 +210,29 @@ class AbaHistorico(QWidget):
     def _tabela(self):
         linhas = []
         for nome, R in self.comp_itens:
+            d = R.get("params", {}).get("d")
             for cond in CONDICOES:
                 if cond in R:
                     t = R[cond]["totais"]
-                    linhas.append((nome, CONDICOES[cond], t.get("ref"), t.get("sonda"), t.get("intensidade")))
-        base = linhas[0] if linhas else None
-        t = QTableWidget(len(linhas), 7)
-        t.setHorizontalHeaderLabels(["Aquisição", "Condição", "Ref [dB]", "Sonda [dB]", "Intensidade [dB]",
-                                     f"Δ Sonda vs 1ª", f"Δ Int. vs 1ª"])
+                    linhas.append((nome, d, cond, t.get("ref"), t.get("sonda"), t.get("intensidade")))
+        base = {}                                   # 1ª ocorrência de cada condição (Δ é CL×CL, CR×CR)
+        for ln in linhas:
+            base.setdefault(ln[2], ln)
+        t = QTableWidget(len(linhas), 8)
+        t.setHorizontalHeaderLabels(["Aquisição", "d [mm]", "Condição", "Ref [dB]", "Sonda [dB]", "Intensidade [dB]",
+                                     "Δ Sonda vs 1ª", "Δ Int. vs 1ª"])
         t.verticalHeader().setVisible(False)
         t.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         f = lambda v: "—" if v is None else f"{v:.2f}"
-        for i, (n, c, r, s, it) in enumerate(linhas):
-            ds = (s - base[3]) if (s is not None and base[3] is not None) else None
-            di = (it - base[4]) if (it is not None and base[4] is not None) else None
-            for j, v in enumerate([n, c, f(r), f(s), f(it), "—" if i == 0 or ds is None else f"{ds:+.2f}",
-                                   "—" if i == 0 or di is None else f"{di:+.2f}"]):
+        dif = lambda a, b: "—" if a is None or b is None or a is b else f"{a - b:+.2f}"
+        for i, ln in enumerate(linhas):
+            n, d, cond, r, s, it = ln
+            b = base[cond]
+            primeira = ln is b
+            vals = [n, "—" if d is None else f"{d * 1000:g}", CONDICOES[cond], f(r), f(s), f(it),
+                    "—" if primeira else dif(s, b[4]), "—" if primeira else dif(it, b[5])]
+            for j, v in enumerate(vals):
                 t.setItem(i, j, QTableWidgetItem(v))
         return t
 
