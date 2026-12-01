@@ -35,6 +35,16 @@ class Contexto(QObject):
     def salvar_cfg(self):
         cfgmod.salvar(self.cfg)
 
+    def definir_base(self, pasta, nome=None, lembrar=True):
+        """Define a base de dados ativa (qualquer pasta com os .txt) e remapeia os arquivos."""
+        self.base_pasta = Path(pasta)
+        self.base_nome = nome or self.base_pasta.name
+        self.base_mapa = mapear_pasta(self.base_pasta)
+        if lembrar:
+            self.cfg["pasta_base"] = str(self.base_pasta)
+            self.salvar_cfg()
+        self.base_mudou.emit()
+
 
 def titulo(texto, sub=None):
     box = QWidget()
