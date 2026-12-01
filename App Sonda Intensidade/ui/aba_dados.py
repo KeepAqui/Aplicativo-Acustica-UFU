@@ -3,6 +3,7 @@ from pathlib import Path
 
 import numpy as np
 from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (QAbstractItemView, QFileDialog, QHBoxLayout, QHeaderView, QLabel, QListWidget,
                              QMessageBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
@@ -112,11 +113,9 @@ class AbaDados(QWidget):
                       QTableWidgetItem(p.name if p else nome_arquivo(cond, chave)),
                       QTableWidgetItem(DESCR[chave]),
                       QTableWidgetItem("✔ encontrado" if p else "✖ ausente")]
-                it[3].setForeground(Qt.GlobalColor.green if p else Qt.GlobalColor.red)
-                it[3].setForeground(__import__("PyQt6.QtGui", fromlist=["QColor"]).QColor(
-                    tema.P["OK"] if p else tema.P["BAD"]))
+                it[3].setForeground(QColor(tema.P["OK"] if p else tema.P["BAD"]))
                 if not p:
-                    it[1].setForeground(__import__("PyQt6.QtGui", fromlist=["QColor"]).QColor(tema.P["MUTED"]))
+                    it[1].setForeground(QColor(tema.P["MUTED"]))
                 for j, x in enumerate(it):
                     self.tab.setItem(i, j, x)
                 i += 1

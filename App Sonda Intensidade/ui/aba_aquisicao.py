@@ -1,0 +1,333 @@
+"""Aba Aquisição: sessão (histórico), gravações da análise 9, tomadas livres (A/C/D) e monitor ao vivo."""
+from datetime import datetime
+from pathlib import Path
+
+import numpy as np
+import pyqtgraph as pg
+from PyQt6.QtCore import QThread, pyqtSignal
+from PyQt6.QtWidgets import (QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+                             QMessageBox, QVBoxLayout, QWidget)
+
+import tema
+from nucleo import aquisicao, historico
+from nucleo.analise9 import CONDICOES, nome_arquivo
+from .widgets import BarraGravacao, Tarefa, botao, card, dspin, linha, titulo
+
+
+class Monitor(QThread):
+    """Lê blocos curtos continuamente (a placa NI não permite 2 tarefas no mesmo canal: pare antes de gravar)."""
+    bloco = pyqtSignal(object)
+    erro = pyqtSignal(str)
+
+    def __init__(self, dispositivo, simular, fs):
+        super().__init__()
+        self.dispositivo, self.simular, self.fs = dispositivo, simular, fs
+        self._ativo = True
+
+    def run(self):
+        try:
+            while self._ativo:
+                _, s = aquisicao.adquirir(["c1", "c2"], 0.25, self.dispositivo, self.fs, self.simular)
+                self.bloco.emit(np.vstack(s))
+                if self.simular:
+                    self.msleep(150)
+        except Exception as e:
+            self.erro.emit(str(e))
+
+    def parar(self):
+        self._ativo = False
+        self.wait(3000)
+
+
+class AbaAquisicao(QWidget):
+    def __init__(self, ctx):
+        super().__init__()
+        self.ctx = ctx
+        self.tarefa = None
+        self.monitor = None
+        self.buf = np.zeros((2, 8192))
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(24, 20, 24, 20)
+        lay.setSpacing(14)
+        lay.addWidget(titulo("Aquisição", "Grave a sonda nas duas condições (normal e com os microfones trocados) "
+                                          "e o microfone de referência. Cada sessão fica salva no histórico."))
+        corpo = QHBoxLayout()
+        corpo.setSpacing(14)
+        lay.addLayout(corpo, 1)
+        esq, dire = QVBoxLayout(), QVBoxLayout()
+        esq.setSpacing(14)
+        dire.setSpacing(14)
+        corpo.addLayout(esq, 5)
+        corpo.addLayout(dire, 5)
+
+        # ---------- sessão + hardware
+        c1, l1 = card("Sessão e placa")
+        self.ed_nome = QLineEdit(f"Medição {datetime.now():%d-%m}")
+        l1.addWidget(linha("Nome da sessão", self.ed_nome))
+        bl = QHBoxLayout()
+        bl.addWidget(botao("Nova sessão", "primary", self.nova_sessao))
+        bl.addWidget(botao("Usar sessão como base de dados", None, self.usar_como_base))
+        l1.addLayout(bl)
+        self.lb_sessao = QLabel("Nenhuma sessão ativa — será criada na primeira gravação.")
+        self.lb_sessao.setObjectName("hint")
+        self.lb_sessao.setWordWrap(True)
+        l1.addWidget(self.lb_sessao)
+        self.cb_dev = QComboBox()
+        self.cb_dev.setEditable(True)
+        devs = aquisicao.listar_dispositivos() or ["Dev1"]
+        self.cb_dev.addItems(devs)
+        self.cb_dev.setCurrentText(ctx.cfg.get("dispositivo", devs[0]))
+        l1.addWidget(linha("Dispositivo NI", self.cb_dev))
+        self.ck_sim = QCheckBox("Simular (sem placa NI)" + ("" if aquisicao.TEM_DAQ else " — nidaqmx não instalado"))
+        self.ck_sim.setChecked(ctx.cfg.get("simular", False) or not aquisicao.TEM_DAQ)
+        l1.addWidget(self.ck_sim)
+        self.sp_dur = dspin(20, 1, 300, 0, 1, " s")
+        l1.addWidget(linha("Duração sonda", self.sp_dur))
+        self.sp_dur_ref = dspin(10, 1, 300, 0, 1, " s")
+        l1.addWidget(linha("Duração referência", self.sp_dur_ref))
+        esq.addWidget(c1)
+
+        # ---------- análise 9
+        c2, l2 = card("Gravações da análise 9", "c1 = ai0 · c2 = ai2 · fs = 16384 Hz · salvo em volts")
+        g = QGridLayout()
+        g.setSpacing(8)
+        for j, t in enumerate(["", "Sonda normal\n(c1 + c2)", "Sonda trocada\n(c1s + c2s)", "Referência\n(c1)"]):
+            lb = QLabel(t)
+            lb.setObjectName("sub")
+            g.addWidget(lb, 0, j)
+        self.st = {}
+        for i, cond in enumerate(CONDICOES, start=1):
+            g.addWidget(QLabel(CONDICOES[cond]), i, 0)
+            for j, (tipo, chaves) in enumerate((("normal", ("c1", "c2")), ("swap", ("c1s", "c2s")),
+                                                 ("ref", ("ref",))), start=1):
+                cel = QVBoxLayout()
+                b = botao("●  Gravar", "rec", lambda _=False, c=cond, t=tipo: self.gravar(c, t))
+                lb = QLabel("—")
+                lb.setObjectName("hint")
+                cel.addWidget(b)
+                cel.addWidget(lb)
+                g.addLayout(cel, i, j)
+                self.st[(cond, tipo)] = (b, lb, chaves)
+        l2.addLayout(g)
+        self.barra = BarraGravacao()
+        l2.addWidget(self.barra)
+        self.lb_msg = QLabel("")
+        self.lb_msg.setObjectName("hint")
+        self.lb_msg.setWordWrap(True)
+        l2.addWidget(self.lb_msg)
+        esq.addWidget(c2)
+
+        # ---------- tomadas livres
+        c3, l3 = card("Tomadas livres (Modos A, C e D)", "Gravações curtas de 2 canais, em memória, para absorção, "
+                                                        "medição simples e calibração cruzada.")
+        self.sp_dur_t = dspin(5, 1, 120, 0, 1, " s")
+        l3.addWidget(linha("Duração", self.sp_dur_t))
+        bl3 = QHBoxLayout()
+        bl3.addWidget(botao("●  Gravar DIRETA", "rec", lambda: self.gravar_take("D")))
+        bl3.addWidget(botao("●  Gravar TROCADA", "rec", lambda: self.gravar_take("S")))
+        l3.addLayout(bl3)
+        self.lista = QListWidget()
+        self.lista.setMaximumHeight(90)
+        l3.addWidget(self.lista)
+        esq.addWidget(c3)
+        esq.addStretch(1)
+
+        # ---------- monitor
+        c4, l4 = card("Monitor ao vivo", "Visualize os dois canais antes de gravar (pare o monitor para gravar).")
+        bm = QHBoxLayout()
+        self.bt_mon = botao("▶  Iniciar monitoramento", "primary", self.alternar_monitor)
+        bm.addWidget(self.bt_mon)
+        self.lb_nivel = QLabel("")
+        self.lb_nivel.setObjectName("sub")
+        bm.addWidget(self.lb_nivel, 1)
+        l4.addLayout(bm)
+        self.pt = pg.PlotWidget()
+        self.pt.setLabel("left", "Tensão", "V")
+        self.pt.setLabel("bottom", "Tempo", "ms")
+        self.pt.showGrid(x=True, y=True, alpha=0.25)
+        self.pt.addLegend(offset=(10, 10))
+        self.ct = [self.pt.plot(pen=pg.mkPen(tema.P["CL"], width=1.5), name="c1"),
+                   self.pt.plot(pen=pg.mkPen(tema.P["CR"], width=1.5), name="c2")]
+        self.pf = pg.PlotWidget()
+        self.pf.setLabel("left", "Nível", "dB re 1 V")
+        self.pf.setLabel("bottom", "Frequência", "Hz")
+        self.pf.setXRange(0, 8000)
+        self.pf.showGrid(x=True, y=True, alpha=0.25)
+        self.cf = [self.pf.plot(pen=pg.mkPen(tema.P["CL"], width=1.5)),
+                   self.pf.plot(pen=pg.mkPen(tema.P["CR"], width=1.5))]
+        l4.addWidget(self.pt, 1)
+        l4.addWidget(self.pf, 1)
+        dire.addWidget(c4, 1)
+
+        ctx.takes_mudou.connect(self.atualizar_takes)
+        self.atualizar_takes()
+
+    # ------------------------------------------------------------ sessão
+    def _cfg(self):
+        c = self.ctx.cfg
+        c["dispositivo"] = self.cb_dev.currentText().strip() or "Dev1"
+        c["simular"] = self.ck_sim.isChecked()
+        return c
+
+    def nova_sessao(self):
+        self.ctx.sessao = historico.criar_sessao(self.ed_nome.text() or "sessão", "aquisicao",
+                                                 dispositivo=self._cfg()["dispositivo"])
+        self.lb_sessao.setText(f"Sessão ativa: {self.ctx.sessao.name}")
+        self._status_arquivos()
+        self.ctx.historico_mudou.emit()
+
+    def _garantir_sessao(self):
+        if self.ctx.sessao is None or not Path(self.ctx.sessao).is_dir():
+            self.nova_sessao()
+        return self.ctx.sessao
+
+    def usar_como_base(self):
+        if self.ctx.sessao is None:
+            QMessageBox.information(self, "Sessão", "Grave algo ou crie uma sessão primeiro.")
+            return
+        meta = historico.ler_meta(self.ctx.sessao) or {}
+        self.ctx.definir_base(self.ctx.sessao, meta.get("nome"), lembrar=False)
+
+    def _status_arquivos(self):
+        s = self.ctx.sessao
+        for (cond, tipo), (b, lb, chaves) in self.st.items():
+            ok = s is not None and all((Path(s) / nome_arquivo(cond, k)).is_file() for k in chaves)
+            lb.setText("✔ gravado" if ok else "—")
+            lb.setStyleSheet(f"color:{tema.P['OK'] if ok else tema.P['MUTED']}; background:transparent;")
+
+    # ------------------------------------------------------------ gravação
+    def _ocupado(self, ocupado):
+        for b, _, _ in self.st.values():
+            b.setEnabled(not ocupado)
+
+    def _parar_monitor(self):
+        if self.monitor:
+            self.alternar_monitor()
+
+    def gravar(self, cond, tipo):
+        self._parar_monitor()
+        if tipo == "swap":
+            r = QMessageBox.information(self, "Troca de microfones",
+                                        "Troque a POSIÇÃO dos dois microfones da sonda antes de gravar.",
+                                        QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel)
+            if r != QMessageBox.StandardButton.Ok:
+                return
+        sessao = self._garantir_sessao()
+        b, lb, chaves = self.st[(cond, tipo)]
+        destinos = [Path(sessao) / nome_arquivo(cond, k) for k in chaves]
+        if any(p.exists() for p in destinos) and QMessageBox.question(
+                self, "Sobrescrever?", "Já existe gravação para esta célula. Regravar?"
+        ) != QMessageBox.StandardButton.Yes:
+            return
+        cfg = self._cfg()
+        canais = ["c1"] if tipo == "ref" else ["c1", "c2"]
+        dur = self.sp_dur_ref.value() if tipo == "ref" else self.sp_dur.value()
+        self._ocupado(True)
+        self.barra.iniciar(dur)
+        self.lb_msg.setText(f"Gravando {CONDICOES[cond]} · {tipo} ({dur:.0f} s)…")
+
+        def fn():
+            t, sinais = aquisicao.adquirir(canais, dur, cfg["dispositivo"], simular=cfg["simular"])
+            for p, s in zip(destinos, sinais):
+                aquisicao.salvar_txt(p, t, s, "  " if tipo != "ref" else "\t")
+            return (cond, tipo)
+
+        self.tarefa = Tarefa(fn, self)
+        self.tarefa.pronto.connect(self._gravou)
+        self.tarefa.erro.connect(self._erro)
+        self.tarefa.start()
+
+    def _gravou(self, _):
+        self.barra.parar(True)
+        self._ocupado(False)
+        self.lb_msg.setText("Gravação concluída e salva na sessão.")
+        self._status_arquivos()
+        self.ctx.definir_base(self.ctx.sessao, (historico.ler_meta(self.ctx.sessao) or {}).get("nome"),
+                              lembrar=False)
+        self.ctx.historico_mudou.emit()
+
+    def _erro(self, txt):
+        self.barra.parar(False)
+        self._ocupado(False)
+        self.lb_msg.setText("Falha na aquisição.")
+        QMessageBox.critical(self, "Falha na aquisição", txt)
+
+    # ------------------------------------------------------------ tomadas livres
+    def gravar_take(self, kind):
+        self._parar_monitor()
+        cfg = self._cfg()
+        dur = self.sp_dur_t.value()
+        self._ocupado(True)
+        self.barra.iniciar(dur)
+        self.lb_msg.setText(f"Gravando tomada {'DIRETA' if kind == 'D' else 'TROCADA'} ({dur:.0f} s)…")
+
+        def fn():
+            _, s = aquisicao.adquirir(["c1", "c2"], dur, cfg["dispositivo"], simular=cfg["simular"])
+            return kind, np.vstack(s)
+
+        self.tarefa = Tarefa(fn, self)
+        self.tarefa.pronto.connect(self._take_ok)
+        self.tarefa.erro.connect(self._erro)
+        self.tarefa.start()
+
+    def _take_ok(self, r):
+        kind, x = r
+        self.barra.parar(True)
+        self._ocupado(False)
+        self.lb_msg.setText("Tomada gravada.")
+        self.ctx.takes.append(dict(k=kind, x=x, fs=aquisicao.FS_PADRAO,
+                                   label=f"{'DIRETA' if kind == 'D' else 'TROCADA'} · {datetime.now():%H:%M:%S}"))
+        self.ctx.takes_mudou.emit()
+
+    def atualizar_takes(self):
+        self.lista.clear()
+        for i, t in enumerate(self.ctx.takes):
+            self.lista.addItem(f"{i + 1}. {t['label']} — {t['x'].shape[1] / t['fs']:.1f} s")
+
+    # ------------------------------------------------------------ monitor
+    def alternar_monitor(self):
+        if self.monitor:
+            self.monitor.parar()
+            self.monitor = None
+            self.bt_mon.setText("▶  Iniciar monitoramento")
+            return
+        cfg = self._cfg()
+        self.buf[:] = 0
+        self.monitor = Monitor(cfg["dispositivo"], cfg["simular"], aquisicao.FS_PADRAO)
+        self.monitor.bloco.connect(self._bloco)
+        self.monitor.erro.connect(self._erro_monitor)
+        self.monitor.start()
+        self.bt_mon.setText("■  Parar monitoramento")
+
+    def _erro_monitor(self, txt):
+        self.monitor = None
+        self.bt_mon.setText("▶  Iniciar monitoramento")
+        QMessageBox.critical(self, "Monitor", txt)
+
+    def _bloco(self, x):
+        fs = aquisicao.FS_PADRAO
+        n = x.shape[1]
+        self.buf = np.roll(self.buf, -n, axis=1)
+        self.buf[:, -n:] = x
+        nt = int(0.04 * fs)
+        t = np.arange(nt) / fs * 1000
+        w = np.hanning(4096)
+        f = np.fft.rfftfreq(4096, 1 / fs)
+        rms = []
+        for i in range(2):
+            seg = self.buf[i, -nt:]
+            self.ct[i].setData(t, seg)
+            y = self.buf[i, -4096:]
+            X = np.abs(np.fft.rfft((y - y.mean()) * w)) * 2 / w.sum()
+            self.cf[i].setData(f, 20 * np.log10(X + 1e-9))
+            rms.append(np.sqrt(np.mean((self.buf[i, -nt:] - self.buf[i, -nt:].mean()) ** 2)))
+        s1, s2 = self.ctx.cfg["sens1"], self.ctx.cfg["sens2"]
+        self.lb_nivel.setText(f"c1: {rms[0] * 1000:.1f} mV ({20 * np.log10(max(rms[0] * s1, 1e-12) / 20e-6):.0f} dB) · "
+                              f"c2: {rms[1] * 1000:.1f} mV ({20 * np.log10(max(rms[1] * s2, 1e-12) / 20e-6):.0f} dB)")
+
+    def parar_tudo(self):
+        if self.monitor:
+            self.monitor.parar()
+            self.monitor = None
+        if self.tarefa and self.tarefa.isRunning():
+            self.tarefa.wait(15000)
