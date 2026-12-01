@@ -1,0 +1,7 @@
+numpy
+scipy
+matplotlib
+cycler
+PyQt6
+pyqtgraph
+nidaqmx==1.7.0   # opcional: só para aquisição real com placa NI
