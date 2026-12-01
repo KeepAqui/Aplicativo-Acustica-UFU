@@ -1,2 +1,9 @@
-﻿__pycache__/
+__pycache__/
 *.pyc
+
+# Fora do repositorio (continuam apenas no disco local)
+codigos_sonda_indensidade_jose/
+.claude/
+.vscode/
+brutos1 .npz
+CLAUDE.md
