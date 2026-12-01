@@ -147,6 +147,13 @@ class AbaResultados(QWidget):
         ctx.takes_mudou.connect(self._atualiza_fonte)
         ctx.config_mudou.connect(self._sens_externa)
         self._modo()
+        if ctx.ultimo:                       # restaura o último resultado (ex.: após trocar o tema)
+            m, r = ctx.ultimo
+            self.cb_modo.setCurrentIndex(max(0, self.cb_modo.findData(m)))
+            self.ultimo = ctx.ultimo
+            self.desenhar()
+            if m == "B":
+                self._resumo_b(r)
 
     # ----------------------------------------------------------------- helpers de UI
     def _vazio(self):
@@ -272,7 +279,7 @@ class AbaResultados(QWidget):
 
     def _pronto(self, m, r):
         self.bt_exec.setEnabled(True)
-        self.ultimo = (m, r)
+        self.ultimo = self.ctx.ultimo = (m, r)
         self.desenhar()
         if m == "B":
             self._resumo_b(r)

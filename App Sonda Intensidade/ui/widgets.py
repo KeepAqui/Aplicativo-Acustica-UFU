@@ -33,6 +33,7 @@ class Contexto(QObject):
         self.hc_cal = None            # resultado do Modo D usado no Modo C
         self.resultado = None         # último resultado do Modo B
         self.resultado_nome = ""
+        self.ultimo = None            # (modo, resultado) da aba Resultados (sobrevive à troca de tema)
 
     def salvar_cfg(self):
         cfgmod.salvar(self.cfg)
