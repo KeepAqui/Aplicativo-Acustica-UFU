@@ -170,6 +170,34 @@ class PlotTab(QWidget):
         self.canvas.draw_idle()
 
 
+class BarraGravacao(QProgressBar):
+    """Barra que enche em `seg` segundos (a leitura da placa é bloqueante, sem progresso real)."""
+
+    def __init__(self):
+        super().__init__()
+        self.setRange(0, 1000)
+        self.setValue(0)
+        self.setFormat("")
+        self._t = QTimer(self)
+        self._t.setInterval(100)
+        self._t.timeout.connect(self._tick)
+        self._total = 1.0
+        self._dec = 0.0
+
+    def iniciar(self, seg):
+        self._total, self._dec = max(seg, 0.1), 0.0
+        self.setValue(0)
+        self._t.start()
+
+    def parar(self, completo=True):
+        self._t.stop()
+        self.setValue(1000 if completo else 0)
+
+    def _tick(self):
+        self._dec += 0.1
+        self.setValue(int(min(self._dec / self._total, 0.99) * 1000))
+
+
 class Tarefa(QThread):
     """Executa `fn()` em thread; emite `pronto(resultado)` ou `erro(texto)`."""
     pronto = pyqtSignal(object)
