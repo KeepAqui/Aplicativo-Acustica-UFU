@@ -5,7 +5,7 @@ import numpy as np
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (QAbstractItemView, QFileDialog, QHBoxLayout, QHeaderView, QLabel, QListWidget,
-                             QMessageBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+                             QMessageBox, QScrollArea, QFrame, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 import tema
 from nucleo import config as cfgmod
@@ -21,7 +21,15 @@ class AbaDados(QWidget):
     def __init__(self, ctx):
         super().__init__()
         self.ctx = ctx
-        lay = QVBoxLayout(self)
+        ext = QVBoxLayout(self)
+        ext.setContentsMargins(0, 0, 0, 0)
+        rolagem = QScrollArea()
+        rolagem.setWidgetResizable(True)
+        rolagem.setFrameShape(QFrame.Shape.NoFrame)
+        ext.addWidget(rolagem)
+        conteudo = QWidget()
+        rolagem.setWidget(conteudo)
+        lay = QVBoxLayout(conteudo)
         lay.setContentsMargins(24, 20, 24, 20)
         lay.setSpacing(14)
         lay.addWidget(titulo("Base de dados", "Escolha a pasta com as gravações (.txt de 2 colunas: tempo, volts) "
@@ -57,12 +65,15 @@ class AbaDados(QWidget):
         for i in (0, 2, 3):
             h.setSectionResizeMode(i, QHeaderView.ResizeMode.ResizeToContents)
         self.tab.cellDoubleClicked.connect(self.mapear_manual)
-        self.tab.setMinimumHeight(330)
+        # altura exata das 10 linhas (sem rolagem interna); a página inteira rola
+        self.tab.verticalHeader().setDefaultSectionSize(34)
+        self.tab.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.tab.setFixedHeight(self.tab.horizontalHeader().sizeHint().height() + 34 * self.tab.rowCount() + 6)
         l2.addWidget(self.tab)
         self.lb_status = QLabel("")
         self.lb_status.setObjectName("hint")
         l2.addWidget(self.lb_status)
-        lay.addWidget(c2, 1)
+        lay.addWidget(c2)
 
         # --- tomadas avulsas ---
         c3, l3 = card("Tomadas avulsas (Modos A, C e D)",
@@ -78,6 +89,7 @@ class AbaDados(QWidget):
         self.lista.setMaximumHeight(110)
         l3.addWidget(self.lista)
         lay.addWidget(c3)
+        lay.addStretch(1)
 
         ctx.base_mudou.connect(self.atualizar)
         ctx.takes_mudou.connect(self.atualizar_takes)
