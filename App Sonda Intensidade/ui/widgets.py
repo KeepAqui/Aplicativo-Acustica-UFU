@@ -1,5 +1,6 @@
 """Widgets compartilhados: cards, PlotTab (matplotlib embutido), tarefas em thread e contexto global."""
 import traceback
+from pathlib import Path
 
 import numpy as np
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
