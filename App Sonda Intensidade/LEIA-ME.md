@@ -22,6 +22,10 @@ python app.py
 - **Histórico** – pasta `aquisicoes/` (fora do git). Cada aquisição/análise fica salva; selecione 2+ para comparar
   (1/3 de oitava, intensidade, ΔpI, coerência, espectro, totais) ou use uma como base de dados.
 
+## Gráficos
+Arrastar com o botão esquerdo desloca, a roda dá zoom (Ctrl = só X, Shift = só Y). **Clique no botão do scroll
+(ou duplo clique) restaura a vista original**; vale para os gráficos de resultados e para o monitor ao vivo.
+
 ## Estrutura
 `nucleo/` cálculo e I/O sem GUI (`analise9.py` = `05_analise_9.py` em funções puras) · `ui/` abas e gráficos ·
 `tema.py` · `app.py`.
