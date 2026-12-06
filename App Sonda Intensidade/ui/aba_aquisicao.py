@@ -64,7 +64,6 @@ class AbaAquisicao(QWidget):
         self.ctx = ctx
         self.tarefa = None
         self.monitor = None
-        self.buf = np.zeros((2, 8192))
         lay = QVBoxLayout(self)
         lay.setContentsMargins(24, 20, 24, 20)
         lay.setSpacing(14)
