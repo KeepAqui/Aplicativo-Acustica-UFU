@@ -168,20 +168,28 @@ class AbaAquisicao(QWidget):
         self.lb_nivel.setObjectName("sub")
         bm.addWidget(self.lb_nivel, 1)
         l4.addLayout(bm)
-        self.pt = pg.PlotWidget()
+        # largura 1 + sem antialias = caminho rápido de desenho (largura > 1 com antialias era muito lento)
+        self.pt = pg.PlotWidget(viewBox=ViewBoxReset())      # botão do scroll = restaurar vista
         self.pt.setLabel("left", "Tensão", "V")
         self.pt.setLabel("bottom", "Tempo", "ms")
         self.pt.showGrid(x=True, y=True, alpha=0.25)
         self.pt.addLegend(offset=(10, 10))
-        self.ct = [self.pt.plot(pen=pg.mkPen(tema.P["CL"], width=1.5), name="c1"),
-                   self.pt.plot(pen=pg.mkPen(tema.P["CR"], width=1.5), name="c2")]
-        self.pf = pg.PlotWidget()
+        self.ct = [self.pt.plot(pen=pg.mkPen(tema.P["CL"], width=1), name="c1", antialias=False),
+                   self.pt.plot(pen=pg.mkPen(tema.P["CR"], width=1), name="c2", antialias=False)]
+        self.pf = pg.PlotWidget(viewBox=ViewBoxReset(xrange=(0, 8000)))
         self.pf.setLabel("left", "Nível", "dB re 1 V")
         self.pf.setLabel("bottom", "Frequência", "Hz")
         self.pf.setXRange(0, 8000)
         self.pf.showGrid(x=True, y=True, alpha=0.25)
-        self.cf = [self.pf.plot(pen=pg.mkPen(tema.P["CL"], width=1.5)),
-                   self.pf.plot(pen=pg.mkPen(tema.P["CR"], width=1.5))]
+        self.cf = [self.pf.plot(pen=pg.mkPen(tema.P["CL"], width=1), antialias=False),
+                   self.pf.plot(pen=pg.mkPen(tema.P["CR"], width=1), antialias=False)]
+        # eixos e janela calculados uma vez (antes eram refeitos a cada bloco)
+        self._t_ms = np.arange(N_TEMPO_MON) / aquisicao.FS_PADRAO * 1000
+        self._f_hz = np.fft.rfftfreq(N_FFT_MON, 1 / aquisicao.FS_PADRAO)
+        self._janela = np.hanning(N_FFT_MON)
+        self._timer = QTimer(self)
+        self._timer.setInterval(int(1000 / FPS_MONITOR))
+        self._timer.timeout.connect(self._atualizar_monitor)
         l4.addWidget(self.pt, 1)
         l4.addWidget(self.pf, 1)
         dire.addWidget(c4, 1)
