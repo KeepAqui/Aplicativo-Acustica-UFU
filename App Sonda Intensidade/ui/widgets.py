@@ -3,6 +3,7 @@ import traceback
 from pathlib import Path
 
 import numpy as np
+import pyqtgraph as pg
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
 from matplotlib.figure import Figure
 from PyQt6.QtCore import QObject, QThread, QTimer, pyqtSignal
