@@ -15,28 +15,42 @@ from .widgets import BarraGravacao, Tarefa, botao, card, dspin, linha, titulo
 
 
 class Monitor(QThread):
-    """Lê blocos curtos continuamente (a placa NI não permite 2 tarefas no mesmo canal: pare antes de gravar)."""
-    bloco = pyqtSignal(object)
+    """Lê a placa de forma contínua (uma única tarefa NI; ela não permite 2 tarefas no mesmo canal: pare antes de
+    gravar). Mantém uma janela rolante com os dados mais recentes; a interface só LÊ essa janela num timer, então
+    nunca se forma fila de sinais mesmo que o desenho demore."""
     erro = pyqtSignal(str)
+    N_BUF = 8192
 
     def __init__(self, dispositivo, simular, fs):
         super().__init__()
         self.dispositivo, self.simular, self.fs = dispositivo, simular, fs
         self._ativo = True
+        self._lock = threading.Lock()
+        self._buf = np.zeros((2, self.N_BUF))
+        self._novo = False
 
     def run(self):
         try:
-            while self._ativo:
-                _, s = aquisicao.adquirir(["c1", "c2"], 0.25, self.dispositivo, self.fs, self.simular)
-                self.bloco.emit(np.vstack(s))
-                if self.simular:
-                    self.msleep(150)
+            for x in aquisicao.monitorar(lambda: not self._ativo, self.dispositivo, self.fs, self.simular):
+                n = x.shape[1]
+                with self._lock:
+                    self._buf[:, :-n] = self._buf[:, n:]
+                    self._buf[:, -n:] = x
+                    self._novo = True
         except Exception as e:
             self.erro.emit(str(e))
 
     def parar(self):
+        """Só sinaliza (não bloqueia); a thread sai sozinha em ≤ ~1 s e emite `finished`."""
         self._ativo = False
-        self.wait(3000)
+
+    def copiar(self):
+        """Janela atual (2, N_BUF) se houver dado novo desde a última chamada; senão None."""
+        with self._lock:
+            if not self._novo:
+                return None
+            self._novo = False
+            return self._buf.copy()
 
 
 class AbaAquisicao(QWidget):
