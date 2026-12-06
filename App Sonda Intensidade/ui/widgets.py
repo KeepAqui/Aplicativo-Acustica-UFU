@@ -236,6 +236,26 @@ def habilitar_navegacao(canvas, toolbar):
     canvas.mpl_connect("button_release_event", soltar)
 
 
+class ViewBoxReset(pg.ViewBox):
+    """ViewBox do pyqtgraph: clique do botão do scroll restaura a vista (auto-escala; `xrange` fixa o eixo X)."""
+
+    def __init__(self, *args, xrange=None, **kw):
+        super().__init__(*args, **kw)
+        self._xrange = xrange
+
+    def resetar(self):
+        self.enableAutoRange()
+        if self._xrange is not None:
+            self.setXRange(*self._xrange, padding=0)
+
+    def mouseClickEvent(self, ev):
+        if ev.button() == Qt.MouseButton.MiddleButton:
+            self.resetar()
+            ev.accept()
+        else:
+            super().mouseClickEvent(ev)
+
+
 class PlotTab(QWidget):
     """Figura matplotlib embutida com a barra de ferramentas (zoom, salvar...)."""
 
