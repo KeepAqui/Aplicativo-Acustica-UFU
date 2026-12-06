@@ -68,6 +68,37 @@ def adquirir(canais, duracao, dispositivo="Dev1", fs=FS_PADRAO, simular=False, t
     return tempo, [d - d.mean() for d in dados]
 
 
+def monitorar(parar, dispositivo="Dev1", fs=FS_PADRAO, simular=False, canais=("c1", "c2"), bloco_s=0.1):
+    """Gerador do monitor ao vivo: devolve blocos (n_canais, n) em volts, média removida, até `parar()` ser True.
+
+    Com a placa abre UMA tarefa contínua e a fecha ao sair (criar/destruir a tarefa a cada bloco era o que
+    travava o monitor). A leitura tem timeout curto para a thread sair logo ao parar.
+    """
+    n = max(64, int(bloco_s * fs))
+    if simular or not TEM_DAQ:
+        if not simular:
+            raise RuntimeError("nidaqmx indisponível neste computador. Use o modo de simulação.")
+        rng = np.random.default_rng()
+        while not parar():
+            _, sinais = _simular(list(canais), n / fs, fs, "ruido", rng)
+            yield np.vstack([s - s.mean() for s in sinais])
+            time.sleep(bloco_s)
+        return
+
+    with nidaqmx.Task() as tarefa:
+        for c in canais:
+            tarefa.ai_channels.add_ai_voltage_chan(f"{dispositivo}/{CANAIS_AI[c]}")
+        tarefa.timing.cfg_samp_clk_timing(fs, sample_mode=AcquisitionType.CONTINUOUS, samps_per_chan=n * 20)
+        tarefa.start()
+        try:
+            while not parar():
+                d = np.asarray(tarefa.read(number_of_samples_per_channel=n, timeout=1.0), dtype=float)
+                d = d.reshape(len(canais), -1)
+                yield d - d.mean(axis=1, keepdims=True)
+        finally:
+            tarefa.stop()
+
+
 def salvar_txt(caminho, tempo, sinal, delimitador="\t"):
     """Duas colunas [tempo, volts] (formato lido por carregar_txt)."""
     np.savetxt(caminho, np.column_stack([tempo, sinal]), fmt="%.7e", delimiter=delimitador)
