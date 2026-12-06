@@ -332,47 +332,57 @@ class AbaAquisicao(QWidget):
     # ------------------------------------------------------------ monitor
     def alternar_monitor(self):
         if self.monitor:
+            # parada assíncrona: a interface não trava; o botão volta quando a thread terminar (finished)
             self.monitor.parar()
-            self.monitor = None
-            self.bt_mon.setText("▶  Iniciar monitoramento")
+            self.bt_mon.setEnabled(False)
+            self.bt_mon.setText("Parando…")
             return
         cfg = self._cfg()
-        self.buf[:] = 0
-        self.monitor = Monitor(cfg["dispositivo"], cfg["simular"], aquisicao.FS_PADRAO)
-        self.monitor.bloco.connect(self._bloco)
-        self.monitor.erro.connect(self._erro_monitor)
-        self.monitor.start()
+        m = Monitor(cfg["dispositivo"], cfg["simular"], aquisicao.FS_PADRAO)
+        m.erro.connect(self._erro_monitor)
+        m.finished.connect(lambda m=m: self._monitor_encerrado(m))
+        self.monitor = m
+        m.start()
+        self._timer.start()
         self.bt_mon.setText("■  Parar monitoramento")
 
-    def _erro_monitor(self, txt):
+    def _monitor_encerrado(self, m):
+        """Limpeza quando a thread do monitor terminou (parada normal ou erro)."""
+        if m is not self.monitor:
+            return
         self.monitor = None
+        self._timer.stop()
+        self.bt_mon.setEnabled(True)
         self.bt_mon.setText("▶  Iniciar monitoramento")
-        QMessageBox.critical(self, "Monitor", txt)
 
-    def _bloco(self, x):
-        fs = aquisicao.FS_PADRAO
-        n = x.shape[1]
-        self.buf = np.roll(self.buf, -n, axis=1)
-        self.buf[:, -n:] = x
-        nt = int(0.04 * fs)
-        t = np.arange(nt) / fs * 1000
-        w = np.hanning(4096)
-        f = np.fft.rfftfreq(4096, 1 / fs)
+    def _erro_monitor(self, txt):
+        QMessageBox.critical(self, "Monitor", txt)   # a thread já terminou; `finished` faz a limpeza
+
+    def _atualizar_monitor(self):
+        """Chamado pelo timer (≤ FPS_MONITOR/s): desenha a janela mais recente; pula se a aba está oculta."""
+        m = self.monitor
+        if m is None or not self.isVisible():
+            return
+        buf = m.copiar()
+        if buf is None:
+            return
         rms = []
         for i in range(2):
-            seg = self.buf[i, -nt:]
-            self.ct[i].setData(t, seg)
-            y = self.buf[i, -4096:]
-            X = np.abs(np.fft.rfft((y - y.mean()) * w)) * 2 / w.sum()
-            self.cf[i].setData(f, 20 * np.log10(X + 1e-9))
-            rms.append(np.sqrt(np.mean((self.buf[i, -nt:] - self.buf[i, -nt:].mean()) ** 2)))
+            seg = buf[i, -N_TEMPO_MON:]
+            self.ct[i].setData(self._t_ms, seg)
+            y = buf[i, -N_FFT_MON:]
+            X = np.abs(np.fft.rfft((y - y.mean()) * self._janela)) * 2 / self._janela.sum()
+            self.cf[i].setData(self._f_hz, 20 * np.log10(X + 1e-9))
+            rms.append(np.sqrt(np.mean((seg - seg.mean()) ** 2)))
         s1, s2 = self.ctx.cfg["sens1"], self.ctx.cfg["sens2"]
         self.lb_nivel.setText(f"c1: {rms[0] * 1000:.1f} mV ({20 * np.log10(max(rms[0] * s1, 1e-12) / 20e-6):.0f} dB) · "
                               f"c2: {rms[1] * 1000:.1f} mV ({20 * np.log10(max(rms[1] * s2, 1e-12) / 20e-6):.0f} dB)")
 
     def parar_tudo(self):
-        if self.monitor:
-            self.monitor.parar()
-            self.monitor = None
+        m = self.monitor
+        if m:
+            m.parar()
+            m.wait(4000)
+            self._monitor_encerrado(m)
         if self.tarefa and self.tarefa.isRunning():
             self.tarefa.wait(15000)
