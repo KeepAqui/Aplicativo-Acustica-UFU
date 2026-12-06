@@ -2,6 +2,8 @@
 
 c1 = Dev1/ai0, c2 = Dev1/ai2, fs = 2^14 Hz (como nos scripts 01/03/04).
 """
+import time
+
 import numpy as np
 
 FS_PADRAO = 2 ** 14
