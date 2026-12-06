@@ -1,10 +1,11 @@
 """Aba Aquisição: sessão (histórico), gravações da análise 9, tomadas livres (A/C/D) e monitor ao vivo."""
+import threading
 from datetime import datetime
 from pathlib import Path
 
 import numpy as np
 import pyqtgraph as pg
-from PyQt6.QtCore import QThread, pyqtSignal
+from PyQt6.QtCore import QThread, QTimer, pyqtSignal
 from PyQt6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
                              QListWidget, QMessageBox, QScrollArea, QVBoxLayout, QWidget)
 
