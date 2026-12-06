@@ -236,11 +236,20 @@ class AbaAquisicao(QWidget):
             b.setEnabled(not ocupado)
 
     def _parar_monitor(self):
-        if self.monitor:
-            self.alternar_monitor()
+        """Para o monitor e ESPERA ele liberar a placa (necessário antes de gravar). False se não parou."""
+        m = self.monitor
+        if m is None:
+            return True
+        m.parar()
+        if m.wait(4000):
+            self._monitor_encerrado(m)
+            return True
+        QMessageBox.warning(self, "Monitor", "O monitor não liberou a placa a tempo. Tente de novo em instantes.")
+        return False
 
     def gravar(self, cond, tipo):
-        self._parar_monitor()
+        if not self._parar_monitor():
+            return
         if tipo == "swap":
             r = QMessageBox.information(self, "Troca de microfones",
                                         "Troque a POSIÇÃO dos dois microfones da sonda antes de gravar.",
