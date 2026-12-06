@@ -12,7 +12,11 @@ from PyQt6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLay
 import tema
 from nucleo import aquisicao, historico
 from nucleo.analise9 import CONDICOES, nome_arquivo
-from .widgets import BarraGravacao, Tarefa, botao, card, dspin, linha, titulo
+from .widgets import BarraGravacao, Tarefa, ViewBoxReset, botao, card, dspin, linha, titulo
+
+FPS_MONITOR = 15          # atualização máxima da tela do monitor
+N_FFT_MON = 4096
+N_TEMPO_MON = int(0.04 * aquisicao.FS_PADRAO)   # 40 ms de forma de onda
 
 
 class Monitor(QThread):
