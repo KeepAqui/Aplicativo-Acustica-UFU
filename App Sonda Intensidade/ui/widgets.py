@@ -148,7 +148,8 @@ def valor_card(rotulo, valor="—"):
 
 
 def habilitar_navegacao(canvas, toolbar):
-    """Pan com botão esquerdo, zoom com a roda (Ctrl = só X, Shift = só Y), duplo clique restaura a vista.
+    """Pan com botão esquerdo, zoom com a roda (Ctrl = só X, Shift = só Y), duplo clique ou clique do botão
+    do scroll restaura a vista.
 
     Só age quando nenhuma ferramenta da barra (zoom/pan) está ativa. Funciona em eixos linear e log.
     """
