@@ -298,7 +298,8 @@ class AbaAquisicao(QWidget):
 
     # ------------------------------------------------------------ tomadas livres
     def gravar_take(self, kind):
-        self._parar_monitor()
+        if not self._parar_monitor():
+            return
         cfg = self._cfg()
         dur = self.sp_dur_t.value()
         self._ocupado(True)
