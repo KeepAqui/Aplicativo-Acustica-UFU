@@ -189,15 +189,18 @@ def habilitar_navegacao(canvas, toolbar):
                 _set(ax, eixo, na, nb)
         canvas.draw_idle()
 
+    def _restaurar(ax):
+        if ax in estado["orig"]:
+            xl, yl = estado["orig"][ax]
+            ax.set_xlim(xl)
+            ax.set_ylim(yl)
+            canvas.draw_idle()
+
     def apertar(ev):
         if ev.inaxes is None or not _ativo():
             return
-        if ev.button == 1 and ev.dblclick:
-            if ev.inaxes in estado["orig"]:
-                xl, yl = estado["orig"][ev.inaxes]
-                ev.inaxes.set_xlim(xl)
-                ev.inaxes.set_ylim(yl)
-                canvas.draw_idle()
+        if ev.button == 2 or (ev.button == 1 and ev.dblclick):   # botão do scroll ou duplo clique
+            _restaurar(ev.inaxes)
             return
         if ev.button == 1:
             _guardar(ev.inaxes)
